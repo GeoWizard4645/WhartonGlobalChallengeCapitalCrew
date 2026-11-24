@@ -1,0 +1,7 @@
+version,window,cagr,vol,sharpe,max_drawdown,months,alpha,alpha_t
+"chosen (theta 10%, caps 40/35, no size filter)",train,0.08,0.1529,0.5467,-0.2674,83,-0.0322,-1.0004
+"chosen (theta 10%, caps 40/35, no size filter)",test,0.1299,0.2456,0.5109,-0.3867,93,-0.0142,-0.4173
+"chosen (theta 10%, caps 40/35, no size filter)",full,0.1061,0.2068,0.5117,-0.4424,176,-0.0192,-0.8489
+"team doc rules (theta 15%, size filter on)",train,0.024,0.1553,0.1984,-0.3159,83,-0.0775,-2.2074
+"team doc rules (theta 15%, size filter on)",test,0.1186,0.2402,0.4745,-0.3589,93,-0.029,-1.0228
+"team doc rules (theta 15%, size filter on)",full,0.0729,0.2046,0.3656,-0.4266,176,-0.0513,-2.3889

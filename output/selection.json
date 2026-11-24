@@ -2,8 +2,8 @@
   "quality_momentum": {
     "fallback": false,
     "fallback_reason": null,
-    "pbo": 0.447,
-    "dsr": 0.946
+    "pbo": 0.44,
+    "dsr": 0.945
   },
   "magic_formula": {
     "fallback": false,

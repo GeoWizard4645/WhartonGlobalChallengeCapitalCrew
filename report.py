@@ -1,5 +1,6 @@
-# Builds the team PDF: everything we did on the Laura Gao allocation, explained, with all 12 team charts and the 7 reference charts.
+# Builds the team PDF: everything we did on the Laura Gao allocation, explained, with all 12 team charts and the 7 reference charts, plus the stock-strategy backtests (sections 15-22, charts 13-28).
 # Run: .venv/bin/python optimize.py && .venv/bin/python visuals.py && .venv/bin/python report.py     (the last step takes about 1 minute)
+# The stock part reads output/results.csv and output/stock/*.csv and the charts from stock_charts.py (see section 22 of the PDF).
 # Writes output/team/Allocation_Report.pdf. Numbers are computed from the same simulation as the charts; only matplotlib is needed.
 import os
 import tempfile
@@ -18,6 +19,7 @@ from matplotlib.textpath import TextPath  # noqa: E402
 
 import config  # noqa: E402
 import optimize as o  # noqa: E402
+import stock_pages  # noqa: E402
 import visuals as v  # noqa: E402
 from goal import riskfree_reserve  # noqa: E402
 
@@ -66,6 +68,7 @@ class Doc:
         self.found = []
         self.n = 0
         self.fig = None
+        self.foot = "Laura Gao allocation report"
 
     # ---- pages ----
     def page(self, landscape=False):
@@ -73,12 +76,13 @@ class Doc:
         self.W, self.H = (self.PH, self.PW) if landscape else (self.PW, self.PH)
         self.fig = plt.figure(figsize=(self.W, self.H), facecolor=SURFACE)
         self.n += 1
+        self.pagefoot = self.foot
         self.y = 0.75
         self.landscape = landscape
 
     def close(self):
         if self.fig is not None:
-            self.fig.text(self.W / 2 / self.W, 0.35 / self.H, f"Capital Crew  |  Laura Gao allocation report  |  page {self.n}", ha="center", va="center", fontsize=7.5, color=INK2)
+            self.fig.text(self.W / 2 / self.W, 0.35 / self.H, f"Capital Crew  |  {self.pagefoot}  |  page {self.n}", ha="center", va="center", fontsize=7.5, color=INK2)
             self.pdf.savefig(self.fig, dpi=200)
             plt.close(self.fig)
             self.fig = None
@@ -280,22 +284,26 @@ def compose(D, S):
     D.y += 0.62
     D.text(D.M, D.y, "How we split the money between bonds, funds and stocks", 17, False, INK)
     D.y += 0.45
-    D.text(D.M, D.y, "Everything we built, how it works, what it says, and the 12 team charts", 12, False, INK2)
+    D.text(D.M, D.y, "Everything we built, how it works, what it says, the 12 team charts, and the stock-strategy backtests", 12, False, INK2)
     D.y += 0.9
     D.callout(f"The plan we adopted: start in 2027 with Bonds {sp[0]:.1%} / Funds {sp[1]:.1%} / Stocks {sp[2]:.1%}. Each January from 2028, add 5 points to Bonds if the portfolio is under "
               f"{config.ADOPTED_FUNDED[0]:g}x what the reserve needs, and take 5 points off if it is over {config.ADOPTED_FUNDED[1]:g}x. "
               f"In the simulations the median extra contribution in 2033 is {usd(st['x_median'], True)}, {o.RC:.0%} of futures land between {usd(st['x_range_lo'], True)} and {usd(st['x_range_hi'], True)}, "
               f"and the ten $50k payments are covered in {1 - st['p_shortfall']:.1%} of futures.", 10.5, "Where we landed")
-    D.p("Team: Capital Crew, Wharton Global High School Investment Competition 2026-27. Client: Laura Gao. Prepared 1 November 2026 from the code in this repository "
+    D.p("Team: Capital Crew, Wharton Global High School Investment Competition 2026-27. Client: Laura Gao. Prepared 1 November 2026, with the stock-strategy backtests (sections 15-22) added 24 November 2026, from the code in this repository "
         "(optimize.py, visuals.py, report.py). Every number in this report is produced by that code, so it can be regenerated whenever an assumption changes.", 9.5, INK2)
     D.page()
     D.text(D.M, D.y, "Contents", 19, True, DARK)
     D.y += 0.62
     for t_, pg in S["toc"]:
         sub = t_.startswith(("Chart", "A1", "A2", "A3", "A4", "A5", "A6", "A7"))
+        if D.y > D.H - 1.0:
+            D.page()
+            D.text(D.M, D.y, "Contents (continued)", 14, True, DARK)
+            D.y += 0.5
         D.text(D.M + (0.3 if sub else 0.0), D.y, t_, 9.2 if sub else 10, not sub, INK2 if sub else INK)
         D.text(D.W - D.M, D.y, str(pg), 9.2 if sub else 10, False, INK2, ha="right")
-        D.y += 0.2 if sub else 0.24
+        D.y += 0.19 if sub else 0.23
 
     # ===== 1 summary =====
     D.h1("1. Executive summary")
@@ -686,6 +694,7 @@ def compose(D, S):
         [".venv/bin/python -m quant.run --sleeve-only", "Re-exports the stock strategy's monthly returns (output/stock_sleeve.csv). Only needed if the strategies or prices changed."],
         [".venv/bin/python optimize.py", "About 2 minutes. Runs the backtest, Monte Carlo, static grid, CPPI grids, steady-split search and zero-risk CPPI options. Writes the CSVs in output/allocation/."],
         [".venv/bin/python visuals.py", "About 1 minute. Draws the 12 team charts in output/team/ for the adopted plan in config.ADOPTED_SPLIT."],
+        [".venv/bin/python -m quant.run, stock_data.py, stock_charts.py", "Only for the stock-strategy part (sections 15-22): about 6 + 6 minutes + 20 seconds. See section 22."],
         [".venv/bin/python report.py", "About 1 minute. Builds this PDF."],
     ], [2.9, 3.3], 8.4, ["l", "l"])
     D.h2("Where things are")
@@ -697,6 +706,7 @@ def compose(D, S):
         ["output/team/", "The 12 charts and this PDF."],
         ["output/reference/", "Earlier technical charts kept as snapshots (Appendix A)."],
         ["output/stock_sleeve.csv", "Monthly returns of the 50/50 momentum + Magic Formula stock sleeve."],
+        ["stock_data.py, stock_charts.py, stock_pages.py", "Stock-strategy backtest data (output/stock/), charts 13-28, and the PDF pages for sections 15-22."],
     ], [2.0, 4.2], 8.4, ["l", "l"])
 
     # ===== 14 glossary =====
@@ -719,6 +729,9 @@ def compose(D, S):
         ["Treasury ladder", "Treasuries timed to mature just before each payment, so each payment is covered if held to maturity."],
         ["x", "Extra contribution: the portfolio in 2033 minus the reserve."],
     ], [1.6, 4.6], 8.6, ["l", "l"])
+
+    # ===== stock strategies =====
+    stock_pages.add(D, S["stock"])
 
     # ===== appendix =====
     D.h1("Appendix A. Earlier technical charts kept as reference")
@@ -754,9 +767,14 @@ def main():
         r_ = c.loc[i]
         ref.append([f"{letter}  CPPI m={r_.multiplier:g}, deposit counted", "5% buffer", f"{r_.start_bonds:.0%}", f"{r_.x_median / 1e3:,.0f}k", f"{r_.x_range_lo / 1e3:,.0f}k to {r_.x_range_hi / 1e3:,.0f}k", f"{r_.p_shortfall:.2%}"])
     S = {"d": d, "c": c, "menu": menu, "paths": paths, "g": g, "sg": sg, "sc": sc, "st": o.x_stats(d["v"]), "sth": o.x_stats(d["vh"]), "tables": (cols, T1, T2), "ref": ref, "toc": []}
+    S["stock"] = stock_pages.load()
     tmp = os.path.join(tempfile.gettempdir(), "report_pass1.pdf")
-    found = build(tmp, {**S, "toc": [("placeholder", 0)] * 40})        # pass 1 only collects the page numbers
-    found2 = build(PDF, {**S, "toc": found})
+    found = build(tmp, {**S, "toc": [("placeholder", 0)] * 70})        # pass 1 only collects the page numbers
+    for _ in range(3):                                                  # the contents list can run to two pages: repeat until the page numbers settle
+        found2 = build(PDF, {**S, "toc": found})
+        if found2 == found:
+            break
+        found = found2
     print("Wrote", PDF, f"({len(found2)} sections)")
 
 
