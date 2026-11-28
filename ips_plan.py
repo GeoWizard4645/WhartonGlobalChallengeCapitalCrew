@@ -73,10 +73,11 @@ def build(sp_share=SP_SHARE, alpha_keep=None, safe_ticker=None):
     return h, info, X, slices
 
 
-def cppi(X, m=M, every=12, target=TARGET, count=True, y=Y, stock_share=STOCK_SHARE, safe=None, deposits=None, detail=False):
+def cppi(X, m=M, every=12, target=TARGET, count=True, y=Y, stock_share=STOCK_SHARE, safe=None, deposits=None, detail=False, floor_y=None):
     """X (paths, months, [Bonds, Funds, Stocks, Mkt]). The rule is applied every `every` months; between those dates the three
     holdings are left alone. safe = None: the safe money earns y (Treasuries matched to 2033); safe = array (paths, months): it
-    earns those returns instead. deposits = what really arrives; the rule still plans on config.CONTRIBUTIONS."""
+    earns those returns instead. deposits = what really arrives; the rule still plans on config.CONTRIBUTIONS.
+    floor_y (paths, months): discount the floor (and the coming deposit) at this yield each month instead of at y."""
     n = X.shape[0]
     planned = o.DEPOSITS
     actual = planned if deposits is None else deposits
@@ -89,14 +90,19 @@ def cppi(X, m=M, every=12, target=TARGET, count=True, y=Y, stock_share=STOCK_SHA
     path = np.empty((MONTHS + 1, n)) if detail else None
     acc = np.ones(n)
     for t in range(MONTHS):
-        floor = target / (1 + y) ** ((MONTHS - t) / 12)
+        if floor_y is None:
+            floor, coming = target / (1 + y) ** ((MONTHS - t) / 12), fut[t]
+        else:
+            fy = floor_y[:, t]
+            floor = target / (1 + fy) ** ((MONTHS - t) / 12)
+            coming = sum(planned[k] / (1 + fy) ** ((k - t) / 12) for k in range(t + 1, MONTHS) if planned[k])
         before = tsy + fnd + stk
         if t % 12 == 0:
             drift[t // 12] = np.divide(tsy, before, out=np.ones(n), where=before > 0)
         tsy = tsy + actual[t]
         tot = tsy + fnd + stk
         if t % every == 0:
-            grow = np.clip(m * (tot - floor + (fut[t] if count else 0.0)), 0, tot)
+            grow = np.clip(m * (tot - floor + (coming if count else 0.0)), 0, tot)
             fnd, stk = grow * (1 - stock_share), grow * stock_share
             tsy = tot - grow
         if t % 12 == 0:

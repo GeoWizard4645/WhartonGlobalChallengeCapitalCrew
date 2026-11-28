@@ -1,0 +1,5 @@
+option,windows,worst_miss,median_miss,best_miss,share_short_by_2pct
+STRIPS maturing on the last day,324,0.0,0.0,0.0,0.0
+"3-month Treasury bills, rolled",324,-0.220071,-0.081294,0.186685,0.858025
+"Intermediate Treasury fund (VFITX, actual)",324,-0.12347,0.061183,0.163006,0.166667
+7-10 year Treasury fund (from yields),324,-0.161087,0.062761,0.203835,0.191358

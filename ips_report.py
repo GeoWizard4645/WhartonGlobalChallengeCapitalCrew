@@ -216,6 +216,7 @@ def compose(D, S, toc):
         [2.5, 4.3], align=["l", "l"])
     D.callout(f"Older documents say the reserve is never short (0.00%). That was a test that adjusted every MONTH. Your IPS adjusts once a YEAR, and with yearly adjustment the answer is {pc(plan_short, 1)}. "
               "Use the yearly number.", 10, "The one number that changed")
+    D.p("Update: this figure lets the safe money earn a steady 3.5%. Bonds_and_Funds.pdf adds real Treasury price moves and a floor valued at the lower of 3.5% and the market yield: the reserve is then covered in 99.5% to 99.8% of futures. Quote those figures.", 9.4, v.DARK)
 
     # ---- 2 ----
     D.h1("2. What was confusing, cleared up")
@@ -232,7 +233,7 @@ def compose(D, S, toc):
         ["Reserve short in 0.00% (old report) or covered in 'effectively 100%' (team Google Doc).", f"True only for monthly adjustment. Yearly: short in {pc(plan_short, 1)}."],
         [f"Option C: middle x {usd(old['x_median'], True)}, 80% range {usd(old['x_p10'], True)} to {usd(old['x_p90'], True)}.", f"IPS plan: middle x {usd(b['x_median'], True)}, 80% range {usd(b['x_p10'], True)} to {usd(b['x_p90'], True)}."],
         ["Chat: the IPS states a 62% Treasury share in 2028.", f"The IPS text you pasted gives no 2028 number. The model's middle value is {pc(b['treasury_2028'])}."],
-        ["Chat: IEF or another Treasury fund could be the safe part.", f"A fund has no maturity date. Tested with an intermediate-Treasury fund, the chance of falling short rose from {pc(plan_short, 1)} to {pc(T(S, 'safe', 'Intermediate-Treasury fund (VFITX history)')['p_short'], 1)}."],
+        ["Chat: IEF or another Treasury fund could be the safe part.", "A fund has no maturity date and did worse than maturing Treasuries. The like-for-like numbers are in Bonds_and_Funds.pdf."],
         ["Chat: match the WInS holdings to the new choices.", "WInS trading ended and the portfolio was frozen on 6 November. Nothing there can change."],
         ["Google Doc: at a 3.0% yield the 5% buffer covers part of the extra reserve cost.", f"It covers all of it: the ladder costs {usd(riskfree_reserve(0.03))} at 3.0% and the buffered reserve is {usd(TGT)}."],
         ["Old bond and equity funds (VBMFX, VFITX, VFICX, VFINX, VEIPX).", "Measuring tools only. The IPS says Treasuries, S&P 500 and Nasdaq. VEIPX and corporate bonds are not in it."]],
@@ -273,9 +274,8 @@ def compose(D, S, toc):
     D.p("Choose either of these:")
     D.bullets([("Individual Treasuries:", "zero-coupon Treasuries (STRIPS) or Treasury notes maturing in late 2032. Held to maturity, you know the dollar amount you get back."),
                ("One fund that behaves like that:", "iShares iBonds Dec 2032 Term Treasury ETF (IBTM). It holds Treasuries and has an end date in December 2032, unlike an ordinary bond fund. Check its prospectus for how it winds up.")])
-    D.p(f"Why not VBMFX, VFITX, VFICX or IEF? They never mature, so their value can be down on the day you need it, and two of the first three hold corporate or mortgage bonds. "
-        f"With a Treasury fund as the safe money the chance of falling short is {pc(T(S, 'safe', 'Intermediate-Treasury fund (VFITX history)')['p_short'], 1)}; with the old three-fund mix {pc(T(S, 'safe', 'Old three-fund bond mix')['p_short'], 1)}; with maturing Treasuries {pc(plan_short, 1)}. "
-        "The funds showed a higher middle outcome in this test mainly because the market scenarios assume bonds earn more than 3.5% on average.")
+    D.p("Why not VBMFX, VFITX, VFICX or IEF? They never mature, so their value can be down on the day you need it, and two of the first three hold corporate or mortgage bonds. "
+        "In the like-for-like test in Bonds_and_Funds.pdf the chance of falling short was 1.3% with maturing Treasuries, 2.1% with an intermediate Treasury fund and 2.4% with a 7-10 year fund.")
     D.p("What the model simplifies: it lets the safe money earn a steady 3.5%. A real Treasury's price still moves before it matures, so selling some in a January trade can bring a little more or less than the model shows. "
         "On 25 November 2026 the 5-year and 7-year Treasury yields were 4.65% and 4.74% (FRED series DGS5 and DGS7), so 3.5% is cautious today. Keep 3.5% as the planning rate: changing it would change the 48% start. If real yields stay higher, that is extra safety.")
     D.h2("Funds: one S&P 500 fund and one Nasdaq-100 fund")
@@ -356,7 +356,7 @@ def compose(D, S, toc):
 
     D.image_page("Chart 3. What changes the risk", os.path.join(TEAM, "ips_3_risk.png"), [
         ("Yearly adjustment.", f"It costs a little safety: {pc(plan_short, 1)} against {pc(T(S, 'frequency', 'Every month (old report)')['p_short'], 1)} monthly. The IPS is yearly, so report the yearly figure and name sudden declines as the risk, as the IPS already does."),
-        ("Safe money.", "The result depends on holding Treasuries that mature by 2033."),
+        ("Safe money.", "Maturing Treasuries do best. This middle panel overstates the gap: it compares funds whose prices move with Treasuries whose prices do not. Bonds_and_Funds.pdf has the fair test."),
         ("Multiplier.", "2 sits where risk is still small. At 3 the chance short is many times higher. This backs the choice in the IPS.")])
     D.image_page("Chart 4. Real market history", os.path.join(TEAM, "ips_4_history.png"), [
         ("What it shows.", f"No stretch ended below the reserve. The middle left-over was {usd(f['replay_median_x'], True)}. The worst single rebalance-year loss for the growth money was {pc(abs(f['worst_growth_year']))}, close to the danger level of about 48% from the crash test.")])
