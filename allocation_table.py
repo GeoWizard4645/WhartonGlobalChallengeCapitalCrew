@@ -30,7 +30,7 @@ ALIGN = ["l", "l", "c", "c", "c", "c"]
 
 
 def holdings():
-    rows = [("912821KC8", "U.S. Treasury STRIPS, due 11/15/2032", "Bond", TREASURY, "Percentage"),
+    rows = [(sl.NOTE_CUSIP, "U.S. Treasury Note 4.125%, due 11/15/2032", "Bond", TREASURY, "Percentage"),
             ("VOO", "Vanguard S&P 500 ETF", "Fund", FUNDS * sl.SP_SHARE, "Percentage"),
             ("QQQM", "Invesco NASDAQ 100 ETF", "Fund", FUNDS * (1 - sl.SP_SHARE), "Percentage")]
     rows += [(t, n, "Stock", STOCKS / len(STOCK_NAMES), "Asset & Percentage") for t, n in STOCK_NAMES]

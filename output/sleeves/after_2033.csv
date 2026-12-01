@@ -1,7 +1,7 @@
 choice,windows,all_paid,worst_missing,median_left,by_construction
-Treasury ladder held to maturity,288,1.0,0.0,0.0,True
-3-month Treasury bills,288,0.045139,79866.148262,0.0,False
-Intermediate Treasury fund (VFITX),288,0.885417,12646.233846,28917.643802,False
-Total bond market fund (VBMFX),288,0.965278,12529.706536,22720.508031,False
-80% bond fund / 20% S&P 500,288,0.888889,34639.196525,56817.454072,False
-S&P 500 fund,288,0.680556,201055.816153,171202.949393,False
+Treasury ladder held to maturity,288,1.0,0.0,5292.5,True
+3-month Treasury bills,288,0.118056,71497.267758,0.0,False
+Intermediate Treasury fund (VFITX),288,0.993056,2608.395597,42491.15324,False
+Total bond market fund (VBMFX),288,0.996528,2509.360561,35156.425628,False
+80% bond fund / 20% S&P 500,288,0.9375,23610.076528,70167.211746,False
+S&P 500 fund,288,0.711806,193875.519229,186069.205234,False

@@ -14,6 +14,7 @@ import config  # noqa: E402
 import ips_plan as ip  # noqa: E402
 import optimize as o  # noqa: E402
 import report as rp  # noqa: E402
+import sleeves as sl  # noqa: E402
 import visuals as v  # noqa: E402
 from goal import riskfree_reserve  # noqa: E402
 
@@ -28,6 +29,10 @@ RES, TGT, FLEX = ip.RESERVE, ip.TARGET, 1 - config.FLEX_PCT
 
 def pc(x, d=0):
     return f"{x * 100:.{d}f}%"
+
+
+def note_rungs():
+    return sl.note_ladder(sl.treasury_securities())
 
 
 def load():
@@ -114,7 +119,7 @@ def chart_risk(S):
                                           ("Old 3-fund\nbond mix", T(S, "safe", "Old three-fund bond mix"))]),
               ("Multiplier", [(f"{m:g}" + ("\n(IPS)" if m == 2 else ""), T(S, "multiplier", f"Multiplier {m:g}")) for m in (1, 1.5, 2, 2.5, 3, 4)])]
     fig = v.page("Chance the portfolio cannot pay for the reserve in 2033", "Dark bar = the plan in the IPS. Each panel changes one thing and keeps the rest.",
-                 note="'Cannot pay' = portfolio below the $430,384 cost of the Treasury ladder at 3.5%. Same simulated futures in every bar. The three panels have different vertical scales.")
+                 note="'Cannot pay' = portfolio below the $430,384 planned reserve for the Treasury ladder at 3.5%. Same simulated futures in every bar. The three panels have different vertical scales.")
     for i, (title, items) in enumerate(panels):
         ax = fig.add_axes([0.05 + i * 0.325, 0.13, 0.29, 0.67])
         v.setup(ax)
@@ -216,7 +221,7 @@ def compose(D, S, toc):
         [2.5, 4.3], align=["l", "l"])
     D.callout(f"Older documents say the reserve is never short (0.00%). That was a test that adjusted every MONTH. Your IPS adjusts once a YEAR, and with yearly adjustment the answer is {pc(plan_short, 1)}. "
               "Use the yearly number.", 10, "The one number that changed")
-    D.p("Update: this figure lets the safe money earn a steady 3.5%. Bonds_and_Funds.pdf adds real Treasury price moves and a floor valued at the lower of 3.5% and the market yield: the reserve is then covered in 99.5% to 99.8% of futures. Quote those figures.", 9.4, v.DARK)
+    D.p("Update: this figure lets the safe money earn a steady 3.5%. Bonds_and_Funds.pdf adds the 2032 Treasury note's real price moves, a floor valued at the lower of 3.5% and the market yield, and the cost of the note ladder. Quote its figures.", 9.4, v.DARK)
 
     # ---- 2 ----
     D.h1("2. What was confusing, cleared up")
@@ -233,9 +238,9 @@ def compose(D, S, toc):
         ["Reserve short in 0.00% (old report) or covered in 'effectively 100%' (team Google Doc).", f"True only for monthly adjustment. Yearly: short in {pc(plan_short, 1)}."],
         [f"Option C: middle x {usd(old['x_median'], True)}, 80% range {usd(old['x_p10'], True)} to {usd(old['x_p90'], True)}.", f"IPS plan: middle x {usd(b['x_median'], True)}, 80% range {usd(b['x_p10'], True)} to {usd(b['x_p90'], True)}."],
         ["Chat: the IPS states a 62% Treasury share in 2028.", f"The IPS text you pasted gives no 2028 number. The model's middle value is {pc(b['treasury_2028'])}."],
-        ["Chat: IEF or another Treasury fund could be the safe part.", "A fund has no maturity date and did worse than maturing Treasuries. The like-for-like numbers are in Bonds_and_Funds.pdf."],
+        ["Chat: IEF or another Treasury fund could be the safe part.", "A fund has no maturity date and did worse than a maturing Treasury note. The like-for-like numbers are in Bonds_and_Funds.pdf."],
         ["Chat: match the WInS holdings to the new choices.", "WInS trading ended and the portfolio was frozen on 6 November. Nothing there can change."],
-        ["Google Doc: at a 3.0% yield the 5% buffer covers part of the extra reserve cost.", f"It covers all of it: the ladder costs {usd(riskfree_reserve(0.03))} at 3.0% and the buffered reserve is {usd(TGT)}."],
+        ["Google Doc: at a 3.0% yield the 5% buffer covers part of the extra reserve cost.", f"It covers all of it: the note ladder costs {usd(sl.note_ladder_cost(note_rungs(), 0.03))} at 3.0% and the buffered reserve is {usd(TGT)}."],
         ["Old bond and equity funds (VBMFX, VFITX, VFICX, VFINX, VEIPX).", "Measuring tools only. The IPS says Treasuries, S&P 500 and Nasdaq. VEIPX and corporate bonds are not in it."]],
         [3.2, 3.7], align=["l", "l"])
     D.p("In Allocation_Report.pdf, the case facts, data notes and stock backtests (sections 15 to 22) still hold. Its 'adopted plan', nudge rules and CPPI results are superseded.", 9.6)
@@ -272,10 +277,10 @@ def compose(D, S, toc):
     D.p("The IPS names categories, not tickers. The names below are our proposed way to carry it out. They are for a competition client, the team decides, and this is not personal investment advice.", 9.6, v.INK2)
     D.h2("Bonds: U.S. Treasuries that mature by the end of 2032")
     D.p("Choose either of these:")
-    D.bullets([("Individual Treasuries:", "zero-coupon Treasuries (STRIPS) or Treasury notes maturing in late 2032. Held to maturity, you know the dollar amount you get back."),
+    D.bullets([("Individual Treasuries:", "the U.S. Treasury note 4.125% due 15 November 2032 (CUSIP 91282CFV8). Held to maturity, it repays its face value; it also pays interest twice a year, held as cash until the January re-set."),
                ("One fund that behaves like that:", "iShares iBonds Dec 2032 Term Treasury ETF (IBTM). It holds Treasuries and has an end date in December 2032, unlike an ordinary bond fund. Check its prospectus for how it winds up.")])
     D.p("Why not VBMFX, VFITX, VFICX or IEF? They never mature, so their value can be down on the day you need it, and two of the first three hold corporate or mortgage bonds. "
-        "In the like-for-like test in Bonds_and_Funds.pdf the chance of falling short was 1.3% with maturing Treasuries, 2.1% with an intermediate Treasury fund and 2.4% with a 7-10 year fund.")
+        "In the like-for-like test in Bonds_and_Funds.pdf the chance of falling short was 1.4% with the 2032 note, 2.1% with an intermediate Treasury fund and 2.4% with a 7-10 year fund.")
     D.p("What the model simplifies: it lets the safe money earn a steady 3.5%. A real Treasury's price still moves before it matures, so selling some in a January trade can bring a little more or less than the model shows. "
         "On 25 November 2026 the 5-year and 7-year Treasury yields were 4.65% and 4.74% (FRED series DGS5 and DGS7), so 3.5% is cautious today. Keep 3.5% as the planning rate: changing it would change the 48% start. If real yields stay higher, that is extra safety.")
     D.h2("Funds: one S&P 500 fund and one Nasdaq-100 fund")
@@ -309,7 +314,7 @@ def compose(D, S, toc):
     D.table(["Market scenario", "Odds", "Treasuries 2028", "Middle x", "80% range of x", "Chance short"], [
         [r.scenario, pc(r.probability), pc(r.treasury_2028), usd(r.x_median, True), f"{usd(r.x_p10, True)} to {usd(r.x_p90, True)}", pc(r.p_short, 1)] for r in sm.itertuples()],
         [1.7, 0.6, 1.0, 0.9, 1.6, 0.9])
-    D.p(f"The buffer is dipped into in {pc(b['p_buffer_used'], 1)} of futures: the portfolio ends below {usd(TGT)}, usually still above the {usd(RES)} the ladder costs. "
+    D.p(f"The buffer is dipped into in {pc(b['p_buffer_used'], 1)} of futures: the portfolio ends below {usd(TGT)}, usually still above the {usd(RES)} planned reserve. "
         f"The single worst of the {config.MC_PATHS:,} futures ended at {usd(b['worst_value'])}; 99% ended above {usd(b['value_p1'])}.")
     D.h2("From the old report's option C to your IPS")
     br = T(S, "bridge")
@@ -356,30 +361,30 @@ def compose(D, S, toc):
 
     D.image_page("Chart 3. What changes the risk", os.path.join(TEAM, "ips_3_risk.png"), [
         ("Yearly adjustment.", f"It costs a little safety: {pc(plan_short, 1)} against {pc(T(S, 'frequency', 'Every month (old report)')['p_short'], 1)} monthly. The IPS is yearly, so report the yearly figure and name sudden declines as the risk, as the IPS already does."),
-        ("Safe money.", "Maturing Treasuries do best. This middle panel overstates the gap: it compares funds whose prices move with Treasuries whose prices do not. Bonds_and_Funds.pdf has the fair test."),
+        ("Safe money.", "Maturing Treasuries do best. This middle panel overstates the gap: it compares funds whose prices move with safe money that earns a steady 3.5%. Bonds_and_Funds.pdf has the fair test."),
         ("Multiplier.", "2 sits where risk is still small. At 3 the chance short is many times higher. This backs the choice in the IPS.")])
     D.image_page("Chart 4. Real market history", os.path.join(TEAM, "ips_4_history.png"), [
         ("What it shows.", f"No stretch ended below the reserve. The middle left-over was {usd(f['replay_median_x'], True)}. The worst single rebalance-year loss for the growth money was {pc(abs(f['worst_growth_year']))}, close to the danger level of about 48% from the crash test.")])
     # ---- 7 ----
     D.h1("7. The operating reserve and the 2033 ladder")
     D.p("The case asks for the reserve's size, what it holds, how that changes, and what 'high degree of certainty' means.")
-    D.p(f"Size: {usd(RES)}, the planned ladder cost at {ip.Y:.1%} (the real cost depends on January 2033 yields). Holds: U.S. Treasuries and the first payment in cash, no stocks. "
-        "Changes: none after purchase; each year one rung matures and pays, and the rest wait for their own year.")
-    rungs = []
-    for k in range(config.N_PAYMENTS):
-        left = sum(50000 / (1 + ip.Y) ** (j - k) for j in range(k + 1, config.N_PAYMENTS))
-        rungs.append([str(2033 + k), "Cash on hand" if k == 0 else f"Treasury maturing late {2032 + k}", "$50,000", usd(50000 / (1 + ip.Y) ** k), usd(left)])
-    rungs.append(["Total", "", "$500,000", usd(RES), ""])
-    D.table(["Payment (January)", "Rung", "Pays", "Cost in Jan 2033", "Ladder value after paying"], rungs, [1.1, 2.1, 0.9, 1.2, 1.4], align=["l", "l", "r", "r", "r"])
+    D.p(f"Size: about {usd(sl.note_ladder_cost(note_rungs(), ip.Y))} at {ip.Y:.1%} yields (the floor math uses {usd(RES)}, plus 5%). Holds: cash and U.S. Treasury notes and bonds, no stocks or funds. "
+        "Nothing is traded after purchase.")
+    L = note_rungs()
+    rungs = [["2033", "Cash on hand", "none", "$50,000"]]
+    for r in L.itertuples():
+        rungs.append([str(r.payment_year), f"{r.kind} {r.coupon * 100:g}% due {r.maturity:%b %Y}, {r.cusip}", usd(r.face), usd(r.cash_for_payment)])
+    D.table(["Payment (January)", "Rung", "Face value to buy", "Cash ready"], rungs, [1.0, 3.5, 1.1, 1.1], align=["l", "l", "r", "r"])
+    D.p("Cash ready = the maturing rung plus that year's interest from it and later rungs, held until the January payment. Face value is what is repaid, not the price.", 9.4)
     D.h3("If 2033 yields are different from 3.5%")
-    lt = T(S, "ladder_yield")
-    D.table(["Yield in January 2033", "Ladder costs", "Chance the portfolio cannot pay it"], [
-        [pc(y_, 1), usd(riskfree_reserve(y_)), pc(t["p_short"], 1)] for y_, (_, t) in zip((0.0, 0.015, 0.023, 0.030, 0.035), lt.iterrows())], [2.0, 1.6, 2.6])
-    D.p("Rung costs assume zero-coupon Treasuries at 3.5%. The 5% buffer covers the whole ladder down to a yield of about 2.3%; any unused buffer stays with Laura as extra flexibility.")
+    v_end = S["R"]["v"]
+    D.table(["Yield in January 2033", "Note ladder costs", "Chance the portfolio cannot pay it"], [
+        [pc(y_, 1), usd(sl.note_ladder_cost(L, max(y_, 1e-9))), pc(float((v_end < sl.note_ladder_cost(L, max(y_, 1e-9))).mean()), 1)] for y_ in (0.0, 0.027, 0.030, 0.035)], [2.0, 1.6, 2.6])
+    D.p("It costs more than the planning figure because money arrives early and face value is bought in $1,000 steps. The 5% buffer covers it down to a yield of about 2.7%.", 9.4)
     D.need(1.35)
     D.h3("A definition of 'high degree of certainty' you can defend")
     D.callout(f"Suggested: the reserve is fully paid for in at least 99% of tested futures before 2033, and after the January 2033 purchase every payment is matched to its own Treasury held to maturity. "
-              f"Result: {pc(1 - plan_short, 1)} of simulated futures and all {f['windows']:.0f} historical stretches. The IPS gives no number, so the team must choose it. "
+              f"With steady 3.5% safe money: {pc(1 - plan_short, 1)} of futures against {usd(RES)}, {pc(float((S['R']['v'] >= sl.note_ladder_cost(note_rungs(), ip.Y)).mean()), 1)} against the note ladder's cost. Bonds_and_Funds.pdf has stricter figures. The team must choose the standard. "
               "Avoid 'guaranteed' for 2027 to 2032 (your pitch uses the word): only a Treasury held to maturity is backed that way, and the pre-2033 plan can fall short.", 10)
 
     # ---- 8 ----

@@ -1,6 +1,6 @@
 # Backtests that decide exactly what each sleeve holds, before and after 2033, for the plan in the submitted IPS.
 #   1. Index funds: the real ETFs against each other, and Nasdaq-100 against Nasdaq Composite inside the plan.
-#   2. Safe money 2027-2032: Treasuries maturing by 2033 against Treasury funds and bills, with real yield movements.
+#   2. Safe money 2027-2032: a Treasury note maturing by 2033 against Treasury funds and bills, with real yield movements.
 #   3. Reserve 2033-2042: the ladder against funds, replayed on every ten-year stretch of history.
 #   4. The actual Treasury securities, from the U.S. Treasury's own records.
 # Run: .venv/bin/python sleeves.py   (about 1 minute; downloads missing data once)   then   .venv/bin/python sleeves_report.py
@@ -21,6 +21,12 @@ ETFS = {"VOO": "VOO", "IVV": "IVV", "SPY": "SPY", "VFINX": "VFINX", "QQQ": "QQQ"
 FEES = {"VOO": 0.03, "IVV": 0.03, "SPY": 0.0945, "VFINX": 0.14, "QQQ": 0.18, "QQQM": 0.15, "ONEQ": 0.21, "IBTM": 0.07, "IEF": 0.15}
 YIELD_IDS = ["DGS3MO", "DGS1", "DGS2", "DGS3", "DGS5", "DGS7", "DGS10"]
 SP_SHARE = ip.SP_SHARE
+NOTE_CUSIP, NOTE_COUPON = "91282CFV8", 0.04125          # Treasury note 4.125% due 15 Nov 2032
+NOTE_PICK, NOTE_IDLE = "Treasury note due Nov 2032", "Same note, interest left as cash"
+# payment year -> the regular Treasury note or bond that matures in the year before it
+LADDER = {2034: "91282CJJ1", 2035: "91282CLW9", 2036: "91282CPJ4", 2037: "91282CRF0", 2038: "912810PU6",
+          2039: "912810PX0", 2040: "912810QD3", 2041: "912810QL5", 2042: "912810QT8"}
+FACE_STEP = 1000                                       # face value is bought in $1,000 steps (rounded up)
 
 
 # ---------- data ----------
@@ -148,6 +154,59 @@ def zero_returns(y, t_left):
     return price[..., 1:] / price[..., :-1] - 1
 
 
+def note_returns(level, coupon, reinvest=True):
+    """Monthly returns of a six-year semiannual Treasury note that matures at the end. level (..., months+1) is the yield each month.
+    reinvest=True: interest waits as cash until the next January and then buys more of the same note. False: it stays cash."""
+    level = np.asarray(level, float)
+    n = level.shape[-1] - 1
+    units, cash = np.ones(level.shape[:-1]), np.zeros(level.shape[:-1])
+    value = np.empty(level.shape)
+    for m in range(n + 1):
+        y = level[..., m]
+        price = np.zeros(level.shape[:-1])
+        for due in range(6, n + 1, 6):
+            if due > m:
+                price = price + (coupon / 2 + (due == n)) / (1 + y / 2) ** ((due - m) / 6)
+        if m and m % 6 == 0:
+            cash = cash + units * (coupon / 2 + (m == n))
+        if reinvest and m and m % 12 == 0 and m < n:
+            units, cash = units + cash / price, cash * 0
+        value[..., m] = units * price + cash
+    return value[..., 1:] / value[..., :-1] - 1
+
+
+def note_ladder(sec, step=FACE_STEP):
+    """Face value to buy of each note or bond in January 2033, worked back from the last payment, so that
+    the interest from later bonds plus the maturing bond gives at least $50,000 in the year before each payment."""
+    rows, later = [], []
+    for year in sorted(LADDER, reverse=True):
+        r = sec[sec.cusip == LADDER[year]].iloc[0]
+        coupon, mat = float(r["int_rate"]) / 100, pd.Timestamp(r["maturity_date"])
+        assert mat.year == year - 1, (year, mat)
+        from_later = sum(f * c / 2 * 2 for f, c in later)                # every longer bond pays two coupons that year
+        own = 1 + coupon / 2 * (2 if mat.month > 6 else 1)
+        face = (config.PAYMENT - from_later) / own
+        if step:
+            face = np.ceil(face / step - 1e-9) * step
+        later.append((face, coupon))
+        rows.append({"payment_year": year, "cusip": r["cusip"], "kind": r["security_type"], "coupon": coupon, "maturity": mat,
+                     "face": face, "from_later": from_later, "cash_for_payment": from_later + face * own})
+    return pd.DataFrame(rows[::-1])
+
+
+def note_ladder_cost(ladder, curve):
+    """Cost in January 2033 (first $50,000 included) of the ladder's cash flows at a flat yield or a Treasury curve {years: yield}."""
+    start, total = pd.Timestamp("2033-01-01"), float(config.PAYMENT)
+    for r in ladder.itertuples():
+        due = r.maturity
+        while due > start:
+            t = (due - start).days / 365.25
+            rate = curve if np.isscalar(curve) else np.interp(t, sorted(curve), [curve[k] for k in sorted(curve)])
+            total += (r.face * r.coupon / 2 + (r.face if due == r.maturity else 0)) / (1 + rate) ** t
+            due -= pd.DateOffset(months=6)
+    return float(total)
+
+
 def mc_draws():
     """Rebuild the month picked for every simulated month (same random stream as the plan), so yields move with the same months as stocks."""
     h, info, X, _ = ip.build()
@@ -185,7 +244,8 @@ def safe_money():
     t_left = (o.MONTHS - np.arange(o.MONTHS + 1)) / 12
     zero = zero_returns(y5, t_left)
     options = {
-        "STRIPS due late 2032": zero,
+        NOTE_PICK: note_returns(y5, NOTE_COUPON),
+        NOTE_IDLE: note_returns(y5, NOTE_COUPON, reinvest=False),
         "iBonds Dec 2032 ETF (IBTM)": zero - FEES["IBTM"] / 100 / 12,
         "3-month Treasury bills, rolled": y3m[:, :-1] / 12,
         "Intermediate Treasury fund (about 5 years)": fund_return(y5[:, :-1], y5[:, 1:], 5.0),
@@ -200,18 +260,19 @@ def safe_money():
         rows.append({"option": name, **ip.stats(v, det["share"]), "safe_p1": np.percentile(total, 1), "safe_p99": np.percentile(total, 99)})
     mc = pd.DataFrame(rows)
 
-    # which yield the floor is discounted at, with real STRIPS price moves
-    def strips(level):
-        return zero_returns(level, t_left)
-
+    # which yield the floor is discounted at, with the real price moves of the note
+    ladder = note_ladder(treasury_securities())
+    need = note_ladder_cost(ladder, Y)                               # what the note ladder itself costs at 3.5%
     today = float(yields().dropna()["DGS5"].iloc[-1] + yields().dropna()["DGS7"].iloc[-1]) / 2
     y_today = np.maximum(y5 - Y + today, 0.001)
     frows = []
     for start_label, level in (("Yields start at 3.5%", y5), (f"Yields start near today's {today:.1%}", y_today)):
-        r = strips(level)
+        r, idle = note_returns(level, NOTE_COUPON), note_returns(level, NOTE_COUPON, reinvest=False)
         for rule, fy in (("Always 3.5%", None), ("Today's market yield to 2033", level[:, :-1]), ("The lower of 3.5% and the market yield", np.minimum(level[:, :-1], Y))):
             v, det = ip.cppi(X, safe=r, floor_y=fy)
-            frows.append({"start": start_label, "floor_rule": rule, **ip.stats(v, det["share"])})
+            vi, _ = ip.cppi(X, safe=idle, floor_y=fy)
+            frows.append({"start": start_label, "floor_rule": rule, **ip.stats(v, det["share"]), "p_below_ladder": float((v < need).mean()),
+                          "p_short_idle": float((vi < ip.RESERVE - 1).mean()), "p_below_ladder_idle": float((vi < need).mean())})
     floors = pd.DataFrame(frows)
 
     # real history: what each choice delivered over six years against the yield you could lock on the first day
@@ -223,7 +284,8 @@ def safe_money():
         w = yy.iloc[s:s + o.MONTHS + 1]
         y6 = (w["DGS5"].iloc[0] + w["DGS7"].iloc[0]) / 2
         promise = (1 + y6) ** 6
-        res = {"STRIPS maturing on the last day": promise,
+        path = ((w["DGS5"] + w["DGS7"]) / 2).to_numpy()
+        res = {NOTE_PICK: np.prod(1 + note_returns(path, y6)),          # bought at face: coupon equals the day-one yield
                "3-month Treasury bills, rolled": np.prod(1 + w["DGS3MO"].to_numpy()[:-1] / 12),
                "Intermediate Treasury fund (VFITX, actual)": np.prod(1 + vfitx.iloc[s + 1:s + o.MONTHS + 1].to_numpy()),
                "7-10 year Treasury fund (from yields)": np.prod(1 + fund_return(w["DGS10"].to_numpy()[:-1], w["DGS10"].to_numpy()[1:], 8.5))}
@@ -263,9 +325,11 @@ def after_2033():
                "80% bond fund / 20% S&P 500": 0.8 * agg + 0.2 * sp, "S&P 500 fund": sp}
     start_dates = [h.index[0] - pd.offsets.MonthEnd(1)] + list(h.index)
     rows = {k: [] for k in choices}
+    ladder = note_ladder(treasury_securities())
+    extra = note_ladder_cost(ladder, config.PLANNING_YIELD) / ip.RESERVE   # early cash and $1,000 steps cost a little more
     costs = []
     for s in range(len(h) - months + 1):
-        cost = ladder_cost(curve_at(y.loc[start_dates[s]]))
+        cost = ladder_cost(curve_at(y.loc[start_dates[s]])) * extra
         costs.append(cost)
         for k, r in choices.items():
             bal, missing = cost, 0.0
@@ -277,7 +341,8 @@ def after_2033():
                 if year < config.N_PAYMENTS - 1:
                     bal *= np.prod(1 + rr[12 * year:12 * year + 12])
             rows[k].append((missing, bal))
-    out = [{"choice": "Treasury ladder held to maturity", "windows": len(costs), "all_paid": 1.0, "worst_missing": 0.0, "median_left": 0.0, "by_construction": True}]
+    out = [{"choice": "Treasury ladder held to maturity", "windows": len(costs), "all_paid": 1.0, "worst_missing": 0.0,
+            "median_left": float((ladder.cash_for_payment - config.PAYMENT).sum()), "by_construction": True}]
     for k, v in rows.items():
         miss = np.array([m for m, _ in v])
         left = np.array([b for _, b in v])
@@ -285,7 +350,7 @@ def after_2033():
                     "by_construction": False})
     last = yields().dropna().iloc[-1]
     meta = {"first_start": start_dates[0].strftime("%b %Y"), "last_start": start_dates[len(costs) - 1].strftime("%b %Y"), "cost_min": min(costs), "cost_max": max(costs),
-            "cost_today": ladder_cost(curve_at(last)), "yield_date": str(yields().dropna().index[-1].date()), "y5": last["DGS5"], "y7": last["DGS7"], "y10": last["DGS10"]}
+            "cost_today": note_ladder_cost(ladder, curve_at(last)), "extra": extra, "yield_date": str(yields().dropna().index[-1].date()), "y5": last["DGS5"], "y7": last["DGS7"], "y10": last["DGS10"]}
     return pd.DataFrame(out), meta
 
 
